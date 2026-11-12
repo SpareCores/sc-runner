@@ -1,7 +1,7 @@
 from .. import DefaultOpt, JSON
 from .. import data
 from .base import StackName, default, defaults, spot_from_env, spot_opt
-from .azure_dbaas import resources_azure_dbaas
+from .azure_dbaas import _allow_all_nsg, resources_azure_dbaas
 from .managed_db import DbaasStackSpec
 from .multi_vm import MultiVmStackSpec, build_server_user_data_b64, export_multi_vm_stack
 from typing import Annotated
@@ -38,6 +38,7 @@ from pulumi_azure_native.network import (
     IPAllocationMethod,
     NetworkInterface,
     NetworkInterfaceIPConfigurationArgs,
+    NetworkSecurityGroupArgs,
     PublicIPAddress,
     PublicIPAddressArgs,
     Subnet,
@@ -49,11 +50,20 @@ from pulumi_azure_native.resources import ResourceGroup
 
 # defaults for JSON-based options
 # key is the option variable name, value is a tuple of env var name and the default value
+# Public IPs: Basic SKU was retired 2025-09-30; Standard requires Static allocation
+# and an NSG for inbound (secure-by-default).
 DEFAULTS = {
     "tags": ("TAGS", {"Created-by": "sc-runner"}),
     "vnet_opts": ("AZURE_VNET_OPTS", dict(address_space=dict(addressPrefixes=["10.0.0.0/16"]))),
     "subnet_opts": ("AZURE_SUBNET_OPTS", dict(address_prefix="10.0.1.0/24")),
-    "publicip_opts": ("AZURE_PUBLICIP_OPTS", dict(delete_option="Delete", public_ip_allocation_method="Dynamic")),
+    "publicip_opts": (
+        "AZURE_PUBLICIP_OPTS",
+        dict(
+            delete_option="Delete",
+            public_ip_allocation_method="Static",
+            sku=dict(name="Standard"),
+        ),
+    ),
 }
 
 # Default managed-disk tier when a VM does not request a specific one.
@@ -397,10 +407,17 @@ def resources_azure(
         **publicip_opts,
     )
 
+    nsg = _allow_all_nsg(
+        f"{instance}-nsg",
+        resource_group_name=resource_group.name,
+        location=resource_group.location,
+        tags=tags,
+    )
     network_interface = NetworkInterface(
         instance,
         resource_group_name=resource_group.name,
         location=resource_group.location,
+        network_security_group=NetworkSecurityGroupArgs(id=nsg.id),
         ip_configurations=[NetworkInterfaceIPConfigurationArgs(
             name=instance,
             subnet=SubnetArgs(
@@ -536,6 +553,12 @@ def resources_azure_multi(
     client_name = f"{multi_vm.client_instance}-client"
     server_name = multi_vm.db_instance
 
+    nsg = _allow_all_nsg(
+        f"{multi_vm.db_instance}-nsg",
+        resource_group_name=resource_group.name,
+        location=resource_group.location,
+        tags=tags,
+    )
     client_public_ip = PublicIPAddress(
         client_name,
         resource_group_name=resource_group.name,
@@ -547,6 +570,7 @@ def resources_azure_multi(
         client_name,
         resource_group_name=resource_group.name,
         location=resource_group.location,
+        network_security_group=NetworkSecurityGroupArgs(id=nsg.id),
         ip_configurations=[
             NetworkInterfaceIPConfigurationArgs(
                 name=client_name,
@@ -651,6 +675,7 @@ def resources_azure_multi(
         server_name,
         resource_group_name=resource_group.name,
         location=resource_group.location,
+        network_security_group=NetworkSecurityGroupArgs(id=nsg.id),
         ip_configurations=[
             NetworkInterfaceIPConfigurationArgs(
                 name=server_name,

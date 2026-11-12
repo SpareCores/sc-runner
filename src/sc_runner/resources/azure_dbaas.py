@@ -27,8 +27,11 @@ from pulumi_azure_native.network import (
     IPAllocationMethod,
     NetworkInterface,
     NetworkInterfaceIPConfigurationArgs,
+    NetworkSecurityGroup,
+    NetworkSecurityGroupArgs,
     PublicIPAddress,
     PublicIPAddressArgs,
+    SecurityRuleArgs,
     Subnet,
     SubnetArgs,
     VirtualNetwork,
@@ -46,6 +49,39 @@ PG_PRIVATE_DNS_ZONE = "privatelink.postgres.database.azure.com"
 PG_DNS_LOCATION = "global"
 PG_SUBNET_PREFIX = "10.0.2.0/24"
 NETWORK_MODE = "private_vnet"
+
+
+def _allow_all_nsg(
+    name: str,
+    *,
+    resource_group_name: pulumi.Input[str],
+    location: pulumi.Input[str],
+    tags: dict,
+) -> NetworkSecurityGroup:
+    """NSG allowing all inbound (parity with AWS SG / Basic public-IP openness).
+
+    Standard SKU public IPs deny inbound unless an NSG explicitly allows it.
+    """
+    return NetworkSecurityGroup(
+        name,
+        resource_group_name=resource_group_name,
+        location=location,
+        tags=tags,
+        security_rules=[
+            SecurityRuleArgs(
+                name="AllowAllInbound",
+                priority=100,
+                direction="Inbound",
+                access="Allow",
+                protocol="*",
+                source_port_range="*",
+                destination_port_range="*",
+                source_address_prefix="*",
+                destination_address_prefix="*",
+            )
+        ],
+    )
+
 
 # azure-native SkuArgs: name = compute size (Standard_D4ads_v5); tier = SkuTier.
 # Classic azure FlexibleServer used a combined name (GP_Standard_D4ads_v5); sc-data
@@ -289,6 +325,12 @@ def resources_azure_dbaas(
     )
 
     client_name = f"{dbaas.client_instance}-client"
+    nsg = _allow_all_nsg(
+        f"{slug}-nsg",
+        resource_group_name=resource_group.name,
+        location=resource_group.location,
+        tags=tags,
+    )
     client_public_ip = PublicIPAddress(
         client_name,
         resource_group_name=resource_group.name,
@@ -300,6 +342,7 @@ def resources_azure_dbaas(
         client_name,
         resource_group_name=resource_group.name,
         location=resource_group.location,
+        network_security_group=NetworkSecurityGroupArgs(id=nsg.id),
         ip_configurations=[
             NetworkInterfaceIPConfigurationArgs(
                 name=client_name,

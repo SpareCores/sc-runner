@@ -1,3 +1,9 @@
+# v0.0.91 (2026-11-12)
+
+- Azure: default public IPs to Standard SKU + Static allocation (Basic SKU
+  retired 2025-09-30) and attach an allow-all NSG on NICs so inbound SSH still
+  works under Standard's secure-by-default model
+
 # v0.0.90 (2026-11-03)
 
 - After destroy, if pending operations remain but no confirmed custom resources
