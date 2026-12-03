@@ -1,11 +1,12 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "sparecores-runner"
 version = "0.0.91"
 requires-python = ">= 3.9"
+license = "MPL-2.0"
 dependencies = [
     "click",
     "pulumi",
@@ -37,7 +38,6 @@ readme = "README.md"
 keywords = ["cloud", "compute"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)",
     "Operating System :: OS Independent",
     "Development Status :: 3 - Alpha",
 ]
